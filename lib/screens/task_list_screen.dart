@@ -7,6 +7,8 @@ import '../widgets/task_header.dart';
 import '../widgets/add_task_button.dart';
 import '../widgets/empty_state.dart';
 import '../theme/app_theme.dart';
+import '../models/task.dart';
+import 'counter_screen.dart';
 
 enum _Filter { all, pending, done }
 
@@ -20,78 +22,61 @@ class TaskListScreen extends StatefulWidget {
 class _TaskListScreenState extends State<TaskListScreen> {
   _Filter _filter = _Filter.all;
 
-  Future<void> _showAddSheet(BuildContext context) async {
-  final controller = TextEditingController();
-  final provider = context.read<TaskProvider>(); // ✅ antes del await
+  Future<void> _showAddDialog() async {
+    final provider = context.read<TaskProvider>();
 
-  final title = await showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (_) => Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(22, 14, 22, 26),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 44,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: Colors.black12,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-            const Text(
-              'Nueva tarea',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                hintText: '¿Qué necesitas hacer?',
-              ),
-              onSubmitted: (v) => Navigator.pop(context, v),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.primary,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                onPressed: () => Navigator.pop(context, controller.text),
-                child: const Text('Añadir tarea'),
-              ),
-            ),
-          ],
+    final title = await showDialog<String>(
+      context: context,
+      builder: (_) => const _AddTaskDialog(),
+    );
+
+    if (title == null || !mounted || provider.isSaving) {
+      return;
+    }
+
+    await provider.add(title);
+
+    if (!mounted) return;
+
+    if (provider.error == null) {
+      setState(() => _filter = _Filter.all);
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          provider.error ?? 'Actividad registrada correctamente',
         ),
       ),
-    ),
-  );
-
-  if (title != null) {
-    provider.add(title); // ✅ ya no usa context
+    );
   }
-}
+
+  Future<void> _showEditDialog(Task task) async {
+    final provider = context.read<TaskProvider>();
+
+    final title = await showDialog<String>(
+      context: context,
+      builder: (_) => _AddTaskDialog(
+        initialTitle: task.title,
+      ),
+    );
+
+    if (title == null || !mounted || provider.isSaving) {
+      return;
+    }
+
+    await provider.update(task.id, title);
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          provider.error ?? 'Actividad actualizada correctamente',
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -100,97 +85,254 @@ class _TaskListScreenState extends State<TaskListScreen> {
 
     final visible = switch (_filter) {
       _Filter.all => all,
-      _Filter.pending => all.where((t) => !t.completed).toList(),
-      _Filter.done => all.where((t) => t.completed).toList(),
+      _Filter.pending => all.where((task) => !task.completed).toList(),
+      _Filter.done => all.where((task) => task.completed).toList(),
     };
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Taskly'),
+        title: const Text('Planifica'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: () {},
+            tooltip: 'Ejemplo guiado',
+            icon: const Icon(Icons.calculate_outlined),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const CounterScreen(),
+                ),
+              );
+            },
+          ),
+          IconButton(
+            tooltip: 'Información',
+            icon: const Icon(Icons.info_outline),
+            onPressed: () {
+              showAboutDialog(
+                context: context,
+                applicationName: 'Planifica',
+                applicationVersion: '1.0.0',
+                children: const [
+                  Text(
+                    'Gestor de actividades desarrollado '
+                    'con Flutter y Provider.',
+                  ),
+                ],
+              );
+            },
           ),
         ],
       ),
       floatingActionButton: AddTaskButton(
-        onPressed: () => _showAddSheet(context),
+        onPressed: _showAddDialog,
       ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-      body: Column(
-        children: [
-          TaskHeader(pending: provider.pendingCount, total: all.length),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              children: [
-                _FilterChip(
-                  label: 'Todas',
-                  selected: _filter == _Filter.all,
-                  onTap: () => setState(() => _filter = _Filter.all),
-                ),
-                const SizedBox(width: 8),
-                _FilterChip(
-                  label: 'Pendientes',
-                  selected: _filter == _Filter.pending,
-                  onTap: () => setState(() => _filter = _Filter.pending),
-                ),
-                const SizedBox(width: 8),
-                _FilterChip(
-                  label: 'Hechas',
-                  selected: _filter == _Filter.done,
-                  onTap: () => setState(() => _filter = _Filter.done),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: visible.isEmpty
-                ? const EmptyState()
-                : ListView.builder(
-                    padding: const EdgeInsets.only(top: 4, bottom: 120),
-                    itemCount: visible.length,
-                    itemBuilder: (context, index) {
-                      final task = visible[index];
-                      return TweenAnimationBuilder<double>(
-                        key: ValueKey(task.id),
-                        tween: Tween(begin: 0, end: 1),
-                        duration: Duration(
-                          milliseconds: 220 + (index * 40).clamp(0, 300),
-                        ),
-                        curve: Curves.easeOut,
-                        builder: (_, value, child) => Opacity(
-                          opacity: value,
-                          child: Transform.translate(
-                            offset: Offset(0, 12 * (1 - value)),
-                            child: child,
-                          ),
-                        ),
-                        child: TaskCard(
-                          task: task,
-                          onToggle: (id) =>
-                              context.read<TaskProvider>().toggle(id),
-                          onDelete: (id) =>
-                              context.read<TaskProvider>().remove(id),
-                        ),
-                      );
-                    },
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Column(
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Organiza tus actividades',
+                    style: TextStyle(
+                      color: AppTheme.textSoft,
+                      fontSize: 14,
+                    ),
                   ),
+                ),
+              ),
+              TaskHeader(
+                pending: provider.pendingCount,
+                total: all.length,
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _TaskFilterButton(
+                        label: 'Todas',
+                        selected: _filter == _Filter.all,
+                        onTap: () {
+                          setState(() => _filter = _Filter.all);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: _TaskFilterButton(
+                        label: 'Pendientes',
+                        selected: _filter == _Filter.pending,
+                        onTap: () {
+                          setState(() => _filter = _Filter.pending);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: _TaskFilterButton(
+                        label: 'Finalizadas',
+                        selected: _filter == _Filter.done,
+                        onTap: () {
+                          setState(() => _filter = _Filter.done);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: visible.isEmpty
+                    ? const EmptyState()
+                    : ListView.builder(
+                        padding: const EdgeInsets.only(
+                          bottom: 100,
+                        ),
+                        itemCount: visible.length,
+                        itemBuilder: (context, index) {
+                          final task = visible[index];
+
+                          return TaskCard(
+                            key: ValueKey(task.id),
+                            task: task,
+                            onToggle: (id) async {
+                              if (provider.isSaving) return;
+
+                              await provider.toggle(id);
+
+                              if (!context.mounted) return;
+
+                              if (provider.error != null) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(provider.error!)),
+                                );
+                              }
+                            },
+                            onDelete: (id) async {
+                              if (provider.isSaving) return;
+
+                              await provider.remove(id);
+
+                              if (!context.mounted) return;
+
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    provider.error ?? 'Actividad eliminada',
+                                  ),
+                                ),
+                              );
+                            },
+                            onEdit: () => _showEditDialog(task),
+                          );
+                        },
+                      ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _FilterChip extends StatelessWidget {
+class _AddTaskDialog extends StatefulWidget {
+  final String? initialTitle;
+
+  const _AddTaskDialog({
+    this.initialTitle,
+  });
+
+  @override
+  State<_AddTaskDialog> createState() => _AddTaskDialogState();
+}
+
+class _AddTaskDialogState extends State<_AddTaskDialog> {
+  final _formKey = GlobalKey<FormState>();
+
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _controller = TextEditingController(
+      text: widget.initialTitle ?? '',
+    );
+  }
+
+  void _save() {
+    if (_formKey.currentState!.validate()) {
+      Navigator.pop(
+        context,
+        _controller.text.trim(),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEditing = widget.initialTitle != null;
+
+    return AlertDialog(
+      title: Text(
+        isEditing ? 'Editar actividad' : 'Registrar actividad',
+      ),
+      content: Form(
+        key: _formKey,
+        child: TextFormField(
+          controller: _controller,
+          autofocus: true,
+          maxLength: 100,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Nombre de la tarea',
+            hintText: 'Ej. Estudiar programación',
+          ),
+          validator: (value) {
+            if (value == null || value.trim().isEmpty) {
+              return 'Escribe una actividad';
+            }
+
+            return null;
+          },
+          onFieldSubmitted: (_) => _save(),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: _save,
+          child: Text(
+            isEditing ? 'Guardar cambios' : 'Guardar',
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TaskFilterButton extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
 
-  const _FilterChip({
+  const _TaskFilterButton({
     required this.label,
     required this.selected,
     required this.onTap,
@@ -198,30 +340,31 @@ class _FilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: selected ? AppTheme.primary : Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: selected
-              ? [
-                  BoxShadow(
-                    color: AppTheme.primary.withValues(alpha: 0.3),
-                    blurRadius: 12,
-                    offset: const Offset(0, 6),
-                  ),
-                ]
-              : null,
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? Colors.white : AppTheme.textSoft,
-            fontWeight: FontWeight.w600,
-            fontSize: 13,
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? AppTheme.primary : const Color(0xFFE0EBE8),
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            alignment: Alignment.center,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: selected ? Colors.white : AppTheme.textDark,
+                ),
+              ),
+            ),
           ),
         ),
       ),
