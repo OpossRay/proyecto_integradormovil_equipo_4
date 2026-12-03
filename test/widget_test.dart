@@ -1,41 +1,80 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'package:flutter_application_8/main.dart';
 
 void main() {
-  testWidgets('La pantalla de Puntos de Interés se construye correctamente',
-      (WidgetTester tester) async {
-    // Construir la app completa dentro de MaterialApp
-    await tester.pumpWidget(const MyApp());
+  TestWidgetsFlutterBinding.ensureInitialized();
 
-    // El widget principal debe estar presente
-    expect(find.byType(PuntosInteresPage), findsOneWidget);
+  late SharedPreferences preferences;
 
-    // El AppBar debe mostrar el título
-    expect(find.text('Puntos de Interés'), findsOneWidget);
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
 
-    // Debe existir el botón flotante para agregar ubicaciones
-    expect(find.text('Agregar ubicación'), findsOneWidget);
-
-    // Debe mostrarse el panel de ubicación actual
-    expect(find.text('📍 Ubicación actual'), findsOneWidget);
+    preferences = await SharedPreferences.getInstance();
   });
 
-  testWidgets('El diálogo de agregar ubicación muestra los campos correctos',
-      (WidgetTester tester) async {
-    await tester.pumpWidget(const MyApp());
+  testWidgets('La pantalla principal se construye correctamente', (
+    tester,
+  ) async {
+    await tester.pumpWidget(MyApp(preferences: preferences));
+
     await tester.pumpAndSettle();
 
-    // Presionar el botón flotante
-    await tester.tap(find.text('Agregar ubicación'));
+    expect(find.text('GeoPuntos'), findsOneWidget);
+
+    expect(find.byKey(const Key('current_location_title')), findsOneWidget);
+
+    expect(find.byKey(const Key('add_point')), findsOneWidget);
+
+    expect(find.byKey(const Key('refresh_location')), findsOneWidget);
+  });
+
+  testWidgets('El formulario contiene los campos requeridos', (tester) async {
+    await tester.pumpWidget(MyApp(preferences: preferences));
+
     await tester.pumpAndSettle();
 
-    // El diálogo debe mostrar sus campos
-    expect(find.text('Agregar punto de interés'), findsOneWidget);
-    expect(find.widgetWithText(TextField, 'Nombre (ej. Biblioteca)'), findsOneWidget);
-    expect(find.widgetWithText(TextField, 'Latitud'), findsOneWidget);
-    expect(find.widgetWithText(TextField, 'Longitud'), findsOneWidget);
-    expect(find.text('Guardar'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('add_point')));
+
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('point_name')), findsOneWidget);
+
+    expect(find.byKey(const Key('point_latitude')), findsOneWidget);
+
+    expect(find.byKey(const Key('point_longitude')), findsOneWidget);
+
+    expect(find.byKey(const Key('save_point')), findsOneWidget);
+
     expect(find.text('Cancelar'), findsOneWidget);
+  });
+
+  testWidgets('El formulario rechaza coordenadas invalidas', (tester) async {
+    await tester.pumpWidget(MyApp(preferences: preferences));
+
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('add_point')));
+
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('point_name')),
+      'Lugar de prueba',
+    );
+
+    await tester.enterText(find.byKey(const Key('point_latitude')), '95');
+
+    await tester.enterText(find.byKey(const Key('point_longitude')), '-90');
+
+    await tester.tap(find.byKey(const Key('save_point')));
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('Debe estar entre -90.0 y 90.0'), findsOneWidget);
+
+    expect(find.byKey(const Key('point_name')), findsOneWidget);
   });
 }
